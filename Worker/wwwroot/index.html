@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Exchange Aggregator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;700;800&display=swap');
+
+  :root {
+    --bg: #060910;
+    --bg2: #0c1018;
+    --bg3: #111620;
+    --border: #1e2535;
+    --accent: #00ff88;
+    --accent2: #0ea5e9;
+    --accent3: #f59e0b;
+    --danger: #ef4444;
+    --text: #e2e8f0;
+    --muted: #475569;
+    --binance: #f0b90b;
+    --kraken: #5741d9;
+    --bybit: #f7a600;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Scan line effect */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,255,136,0.015) 2px,
+      rgba(0,255,136,0.015) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 28px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg2);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 18px;
+    letter-spacing: -0.5px;
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .logo-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(0,255,136,0.4); }
+    50% { opacity: 0.7; box-shadow: 0 0 0 6px rgba(0,255,136,0); }
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .status-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    font-size: 11px;
+  }
+
+  .status-badge.online { border-color: rgba(0,255,136,0.3); color: var(--accent); }
+  .status-badge.offline { border-color: rgba(239,68,68,0.3); color: var(--danger); }
+
+  .status-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .status-badge.online .status-dot { animation: pulse 1.5s infinite; }
+
+  main {
+    padding: 24px 28px;
+    display: grid;
+    gap: 20px;
+  }
+
+  /* Top metrics row */
+  .metrics-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+  }
+
+  .metric-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 18px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+
+  .metric-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent);
+    opacity: 0.6;
+  }
+
+  .metric-card:nth-child(2)::before { background: var(--accent2); }
+  .metric-card:nth-child(3)::before { background: var(--accent3); }
+  .metric-card:nth-child(4)::before { background: var(--danger); }
+  .metric-card:nth-child(5)::before { background: var(--muted); }
+
+  .metric-label {
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+  }
+
+  .metric-value {
+    font-family: 'Syne', sans-serif;
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--text);
+  }
+
+  .metric-value.green { color: var(--accent); }
+  .metric-value.blue { color: var(--accent2); }
+
+  .metric-sub {
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+
+  /* Charts grid */
+  .charts-grid {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 20px;
+  }
+
+  .card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .card-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  .ticker-tabs {
+    display: flex;
+    gap: 6px;
+  }
+
+  .ticker-tab {
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 11px;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    transition: all 0.15s;
+  }
+
+  .ticker-tab.active {
+    background: rgba(0,255,136,0.1);
+    border-color: rgba(0,255,136,0.4);
+    color: var(--accent);
+  }
+
+  .card-body {
+    padding: 16px 18px;
+  }
+
+  .chart-wrap {
+    position: relative;
+    height: 220px;
+  }
+
+  /* Sources panel */
+  .sources-list { padding: 0; }
+
+  .source-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.15s;
+  }
+
+  .source-item:last-child { border-bottom: none; }
+  .source-item:hover { background: rgba(255,255,255,0.02); }
+
+  .source-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .source-icon {
+    width: 32px; height: 32px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+  }
+
+  .source-icon.binance { background: rgba(240,185,11,0.15); color: var(--binance); }
+  .source-icon.kraken  { background: rgba(87,65,217,0.15);  color: var(--kraken); }
+  .source-icon.bybit   { background: rgba(247,166,0,0.15);  color: var(--bybit); }
+
+  .source-name { font-size: 13px; font-weight: 500; }
+  .source-count { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .source-right { text-align: right; }
+  .source-tps { font-size: 18px; font-weight: 700; color: var(--accent); }
+  .source-tps-label { font-size: 10px; color: var(--muted); }
+
+  /* Bottom row */
+  .bottom-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+
+  /* Log feed */
+  .log-feed {
+    height: 200px;
+    overflow-y: auto;
+    padding: 12px 18px;
+    font-size: 11px;
+    line-height: 1.8;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  .log-line {
+    display: flex;
+    gap: 10px;
+    opacity: 0;
+    animation: fadeIn 0.3s forwards;
+  }
+
+  @keyframes fadeIn {
+    to { opacity: 1; }
+  }
+
+  .log-time { color: var(--muted); flex-shrink: 0; }
+  .log-source { flex-shrink: 0; width: 60px; }
+  .log-source.binance { color: var(--binance); }
+  .log-source.kraken  { color: var(--kraken); }
+  .log-source.bybit   { color: var(--bybit); }
+  .log-source.system  { color: var(--accent2); }
+  .log-msg { color: var(--text); }
+  .log-msg.error { color: var(--danger); }
+
+  /* Prices table */
+  .prices-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+
+  .prices-table th {
+    text-align: left;
+    padding: 10px 18px;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    font-weight: 400;
+  }
+
+  .prices-table td {
+    padding: 12px 18px;
+    border-bottom: 1px solid rgba(30,37,53,0.5);
+  }
+
+  .prices-table tr:last-child td { border-bottom: none; }
+  .prices-table tr:hover td { background: rgba(255,255,255,0.02); }
+
+  .price-cell { font-weight: 500; }
+  .price-cell.up   { color: var(--accent); }
+  .price-cell.down { color: var(--danger); }
+
+  .change-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 500;
+  }
+
+  .change-badge.up   { background: rgba(0,255,136,0.1); color: var(--accent); }
+  .change-badge.down { background: rgba(239,68,68,0.1);  color: var(--danger); }
+
+  #clock {
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    EXCHANGE AGGREGATOR
+  </div>
+  <div class="header-right">
+    <span id="clock">--:--:--</span>
+    <div class="status-badge" id="status-badge">
+      <div class="status-dot"></div>
+      <span id="status-text">Connecting...</span>
+    </div>
+  </div>
+</header>
+
+<main>
+
+  <!-- Metrics -->
+  <div class="metrics-row">
+    <div class="metric-card">
+      <div class="metric-label">Всего получено</div>
+      <div class="metric-value green" id="m-received">0</div>
+      <div class="metric-sub">тиков с запуска</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Обработано</div>
+      <div class="metric-value blue" id="m-processed">0</div>
+      <div class="metric-sub">сохранено в БД</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Скорость</div>
+      <div class="metric-value" id="m-tps">0</div>
+      <div class="metric-sub">тиков / сек</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Дубликаты</div>
+      <div class="metric-value" id="m-dupes">0</div>
+      <div class="metric-sub">отброшено</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Ошибки</div>
+      <div class="metric-value" id="m-errors">0</div>
+      <div class="metric-sub">всего</div>
+    </div>
+  </div>
+
+  <!-- Charts + Sources -->
+  <div class="charts-grid">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">График цены</span>
+        <div class="ticker-tabs">
+          <button class="ticker-tab active" onclick="setTicker('BTCUSDT')">BTC</button>
+          <button class="ticker-tab" onclick="setTicker('ETHUSDT')">ETH</button>
+          <button class="ticker-tab" onclick="setTicker('SOLUSDT')">SOL</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="chart-wrap">
+          <canvas id="price-chart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Источники</span>
+      </div>
+      <div class="sources-list" id="sources-list">
+        <div class="source-item">
+          <div class="source-left">
+            <div class="source-icon binance">BNC</div>
+            <div>
+              <div class="source-name">Binance</div>
+              <div class="source-count" id="src-binance-count">0 тиков</div>
+            </div>
+          </div>
+          <div class="source-right">
+            <div class="source-tps" id="src-binance-tps">0</div>
+            <div class="source-tps-label">tick/s</div>
+          </div>
+        </div>
+        <div class="source-item">
+          <div class="source-left">
+            <div class="source-icon kraken">KRK</div>
+            <div>
+              <div class="source-name">Kraken</div>
+              <div class="source-count" id="src-kraken-count">0 тиков</div>
+            </div>
+          </div>
+          <div class="source-right">
+            <div class="source-tps" id="src-kraken-tps">0</div>
+            <div class="source-tps-label">tick/s</div>
+          </div>
+        </div>
+        <div class="source-item">
+          <div class="source-left">
+            <div class="source-icon bybit">BBT</div>
+            <div>
+              <div class="source-name">Bybit</div>
+              <div class="source-count" id="src-bybit-count">0 тиков</div>
+            </div>
+          </div>
+          <div class="source-right">
+            <div class="source-tps" id="src-bybit-tps">0</div>
+            <div class="source-tps-label">tick/s</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Prices + Log -->
+  <div class="bottom-row">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Последние цены</span>
+      </div>
+      <table class="prices-table">
+        <thead>
+          <tr>
+            <th>Тикер</th>
+            <th>Binance</th>
+            <th>Kraken</th>
+            <th>Bybit</th>
+            <th>Изм. 1м</th>
+          </tr>
+        </thead>
+        <tbody id="prices-tbody">
+          <tr><td colspan="5" style="color:var(--muted);padding:20px 18px;font-size:11px;">Ожидание данных...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Лог событий</span>
+      </div>
+      <div class="log-feed" id="log-feed"></div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+const API = '';  // пустая строка = тот же хост
+let activeTicker = 'BTCUSDT';
+let priceChart = null;
+let priceHistory = { BTCUSDT: [], ETHUSDT: [], SOLUSDT: [] };
+let prevCounts = {};
+let lastProcessed = 0;
+
+// --- Clock ---
+function updateClock() {
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString('ru-RU');
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// --- Chart init ---
+function initChart() {
+  const ctx = document.getElementById('price-chart').getContext('2d');
+  priceChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [{
+        label: activeTicker,
+        data: [],
+        borderColor: '#00ff88',
+        backgroundColor: 'rgba(0,255,136,0.05)',
+        borderWidth: 1.5,
+        pointRadius: 0,
+        fill: true,
+        tension: 0.3
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 200 },
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#111620',
+          borderColor: '#1e2535',
+          borderWidth: 1,
+          titleColor: '#475569',
+          bodyColor: '#e2e8f0',
+          titleFont: { family: 'JetBrains Mono', size: 10 },
+          bodyFont: { family: 'JetBrains Mono', size: 12 },
+          callbacks: {
+            label: ctx => `$${ctx.parsed.y.toLocaleString('en-US', {minimumFractionDigits: 2})}`
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: 'rgba(30,37,53,0.8)' },
+          ticks: { color: '#475569', font: { family: 'JetBrains Mono', size: 9 }, maxTicksLimit: 6 }
+        },
+        y: {
+          grid: { color: 'rgba(30,37,53,0.8)' },
+          ticks: {
+            color: '#475569',
+            font: { family: 'JetBrains Mono', size: 9 },
+            callback: v => '$' + v.toLocaleString('en-US')
+          },
+          position: 'right'
+        }
+      }
+    }
+  });
+}
+
+function setTicker(ticker) {
+  activeTicker = ticker;
+  document.querySelectorAll('.ticker-tab').forEach(t => {
+    t.classList.toggle('active', t.textContent === ticker.replace('USDT',''));
+  });
+  updateChart();
+}
+
+function updateChart() {
+  const history = priceHistory[activeTicker] || [];
+  priceChart.data.labels = history.map(p => p.time);
+  priceChart.data.datasets[0].data = history.map(p => p.price);
+  priceChart.data.datasets[0].label = activeTicker;
+  priceChart.update('none');
+}
+
+// --- Fetch metrics ---
+async function fetchMetrics() {
+  try {
+    const res = await fetch(`${API}/api/metrics`);
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+
+    setStatus(true);
+
+    // Считаем tps
+    const tps = Math.max(0, data.processed - lastProcessed);
+    lastProcessed = data.processed;
+
+    document.getElementById('m-received').textContent  = fmt(data.received);
+    document.getElementById('m-processed').textContent = fmt(data.processed);
+    document.getElementById('m-tps').textContent       = tps;
+    document.getElementById('m-dupes').textContent     = fmt(data.duplicates);
+    document.getElementById('m-errors').textContent    = fmt(data.errors);
+
+    // Sources
+    if (data.sources) {
+      for (const [name, info] of Object.entries(data.sources)) {
+        const key = name.toLowerCase();
+        const prev = prevCounts[key] || 0;
+        const srcTps = Math.max(0, info.count - prev);
+        prevCounts[key] = info.count;
+
+        const countEl = document.getElementById(`src-${key}-count`);
+        const tpsEl   = document.getElementById(`src-${key}-tps`);
+        if (countEl) countEl.textContent = fmt(info.count) + ' тиков';
+        if (tpsEl)   tpsEl.textContent   = srcTps;
+      }
+    }
+
+  } catch {
+    setStatus(false);
+  }
+}
+
+// --- Fetch ticks ---
+async function fetchTicks() {
+  try {
+    const tickers = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'];
+    const results = {};
+
+    for (const ticker of tickers) {
+      const res = await fetch(`${API}/api/ticks/${ticker}?limit=60`);
+      if (!res.ok) continue;
+      const ticks = await res.json();
+      if (ticks.length > 0) results[ticker] = ticks;
+    }
+
+    // Update price history for chart
+    for (const [ticker, ticks] of Object.entries(results)) {
+      priceHistory[ticker] = ticks
+        .slice(-60)
+        .map(t => ({
+          time: new Date(t.timestamp).toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit', second:'2-digit'}),
+          price: parseFloat(t.price),
+          source: t.source
+        }));
+    }
+
+    updateChart();
+    updatePricesTable(results);
+    updateLog(results);
+
+  } catch (e) {
+    addLog('system', 'API', 'Ошибка получения данных', true);
+  }
+}
+
+// --- Prices table ---
+const prevPrices = {};
+
+function updatePricesTable(results) {
+  const tickers = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'];
+  const tbody = document.getElementById('prices-tbody');
+  tbody.innerHTML = '';
+
+  for (const ticker of tickers) {
+    const ticks = results[ticker];
+    if (!ticks || ticks.length === 0) continue;
+
+    // Группируем по источнику
+    const bySource = {};
+    for (const t of ticks) {
+      if (!bySource[t.source]) bySource[t.source] = t;
+    }
+
+    const latestPrice = parseFloat(ticks[ticks.length-1]?.price || 0);
+    const oldPrice    = parseFloat(ticks[0]?.price || latestPrice);
+    const changePct   = oldPrice > 0 ? ((latestPrice - oldPrice) / oldPrice * 100) : 0;
+    const isUp        = changePct >= 0;
+
+    const prev = prevPrices[ticker] || latestPrice;
+    const dir  = latestPrice > prev ? 'up' : latestPrice < prev ? 'down' : '';
+    prevPrices[ticker] = latestPrice;
+
+    const fmtPrice = p => p ? '$' + parseFloat(p).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '—';
+
+    const row = document.createElement('tr');
+    row.innerHTML = `
+      <td style="font-weight:500">${ticker.replace('USDT','')}/USDT</td>
+      <td class="price-cell ${dir}">${fmtPrice(bySource['Binance']?.price)}</td>
+      <td class="price-cell">${fmtPrice(bySource['Kraken']?.price)}</td>
+      <td class="price-cell">${fmtPrice(bySource['Bybit']?.price)}</td>
+      <td><span class="change-badge ${isUp ? 'up' : 'down'}">${isUp ? '▲' : '▼'} ${Math.abs(changePct).toFixed(3)}%</span></td>
+    `;
+    tbody.appendChild(row);
+  }
+}
+
+// --- Log ---
+let logBuffer = [];
+
+function updateLog(results) {
+  for (const [ticker, ticks] of Object.entries(results)) {
+    const latest = ticks[ticks.length - 1];
+    if (!latest) continue;
+    const price = parseFloat(latest.price).toLocaleString('en-US', {minimumFractionDigits: 2});
+    addLog(latest.source.toLowerCase(), latest.source, `${ticker} → $${price}`);
+  }
+}
+
+function addLog(sourceClass, source, msg, isError = false) {
+  const feed = document.getElementById('log-feed');
+  const time = new Date().toLocaleTimeString('ru-RU', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+
+  const line = document.createElement('div');
+  line.className = 'log-line';
+  line.innerHTML = `
+    <span class="log-time">${time}</span>
+    <span class="log-source ${sourceClass}">${source.padEnd(8)}</span>
+    <span class="log-msg ${isError ? 'error' : ''}">${msg}</span>
+  `;
+
+  feed.appendChild(line);
+
+  // Оставляем последние 100 строк
+  while (feed.children.length > 100) feed.removeChild(feed.firstChild);
+
+  // Автоскролл
+  feed.scrollTop = feed.scrollHeight;
+}
+
+function setStatus(online) {
+  const badge = document.getElementById('status-badge');
+  const text  = document.getElementById('status-text');
+  badge.className = 'status-badge ' + (online ? 'online' : 'offline');
+  text.textContent = online ? 'LIVE' : 'OFFLINE';
+}
+
+function fmt(n) {
+  return typeof n === 'number' ? n.toLocaleString('ru-RU') : n;
+}
+
+// --- Bootstrap ---
+initChart();
+addLog('system', 'SYSTEM', 'Дашборд запущен, подключение к API...');
+
+fetchMetrics();
+fetchTicks();
+
+setInterval(fetchMetrics, 2000);
+setInterval(fetchTicks, 3000);
+</script>
+</body>
+</html>
